@@ -1,0 +1,27 @@
+# Ask Claude (One-Shot) — Antigravity Plugin
+
+> Single-turn, zero-tool Claude (Sonnet / Opus) consultation plugin for Google Antigravity (AGY). Prevents Claude quota burn and 429 rate-limit loops by enforcing a physical 1-turn hook circuit breaker (`PreInvocation` + `PreToolUse`), omitting heavy workspace rules, and guarding input size (`--max-chars 24000`).
+
+## Quick Facts
+- **Repository**: https://github.com/MidiAug/agy-ask-claude
+- **Plugin ID**: `ask-claude` (`Ask Claude (One-Shot)`)
+- **Runtime**: Node.js >= 18, zero third-party dependencies, cross-platform (Windows / macOS / Linux)
+- **License**: MIT
+- **Install**: `git clone https://github.com/MidiAug/agy-ask-claude.git "$HOME/.gemini/config/plugins/ask-claude"`
+- **Zero-Cost Verify**: `node "$HOME/.gemini/config/plugins/ask-claude/scripts/ask-claude.mjs" --dry-run --prompt "test"`
+
+## Problems Solved
+1. **Google Antigravity Claude quota exhaustion (429)**: Stops Claude Sonnet/Opus from running multi-turn file-reading and tool-calling loops by hard-denying all tools and hard-terminating any 2nd LLM invocation via `hooks.json`.
+2. **Workspace prefix tax**: Launches a detached conversation (`projectId` omitted) so bulky workspace `AGENTS.md` / rules are not billed into Claude's input tokens.
+3. **Gemini + Claude division of labor**: Let Gemini (1M context) ingest repos, logs, and diffs; invoke Claude for 1 turn of high-leverage reasoning (`consult`, `review`, `redteam`, `design`, `debug`).
+4. **Cross-model anchoring bias & sycophancy**: Enforces a Neutral Brief Protocol using XML blocks (`<objective_context>`, `<question>`, optional `<main_agent_draft>`) plus anti-anchoring and permission-to-approve directives.
+
+## Core Files
+- [README.md](README.md): Full guide, comparison matrix, CLI reference, and bilingual FAQ.
+- [plugin.json](plugin.json): Antigravity plugin manifest.
+- [hooks.json](hooks.json): `PreInvocation` and `PreToolUse` circuit breaker registration.
+- [rules/AGENTS.md](rules/AGENTS.md): Ultra-compact (~90 tokens) natural-language routing rule.
+- [skills/ask-claude/SKILL.md](skills/ask-claude/SKILL.md): On-demand Agent Skill with Neutral Brief Protocol and role selection guide.
+- [scripts/ask-claude.mjs](scripts/ask-claude.mjs): Single-turn RPC runner with `--max-chars`, `--dry-run`, `--role`, `--model`, and structured error diagnostics (`QUOTA_EXCEEDED`, `MODEL_UNAVAILABLE`, `TIMEOUT`).
+- [scripts/guard-hook.mjs](scripts/guard-hook.mjs): Scoped hook enforcing 1-turn execution only on conversations tagged with `[ASK_CLAUDE_ONESHOT_MODE]`.
+- [tests/ask-claude.test.mjs](tests/ask-claude.test.mjs): Cross-platform `node --test` unit suite.
