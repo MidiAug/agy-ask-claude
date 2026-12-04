@@ -1,0 +1,17 @@
+{
+  "name": "ask-claude",
+  "displayName": "Ask Claude (One-Shot)",
+  "version": "1.0.0",
+  "description": "Single-turn, zero-tool Claude (Sonnet/Opus) consultation plugin for Antigravity with a hard hook circuit breaker and neutral brief debiasing.",
+  "author": {
+    "name": "MidiAug",
+    "url": "https://github.com/MidiAug"
+  },
+  "homepage": "https://github.com/MidiAug/agy-ask-claude",
+  "repository": "https://github.com/MidiAug/agy-ask-claude",
+  "suggestedPrompts": [
+    "Ask Opus to red-team our current architecture and surface hidden failure modes",
+    "Consult Sonnet for an independent second opinion on this design",
+    "Ask Claude to review the latest changes for blocking bugs only"
+  ]
+}

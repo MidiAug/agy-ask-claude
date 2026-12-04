@@ -1,0 +1,23 @@
+{
+  "ask-claude-oneshot": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/guard-hook.mjs --event pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/guard-hook.mjs --event pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
