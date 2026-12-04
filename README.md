@@ -1,49 +1,62 @@
 # Ask Claude (One-Shot) — Antigravity Plugin
 
+[![CI](https://github.com/MidiAug/agy-ask-claude/actions/workflows/ci.yml/badge.svg)](https://github.com/MidiAug/agy-ask-claude/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 > Single-turn, zero-tool Claude (Sonnet / Opus) consultation plugin for **Antigravity**.  
-> Get an independent second opinion, red-team audit, or architecture review from Claude **without burning quota on multi-turn tool loops**.
+> Let Gemini handle broad repo reading & execution, and invoke Claude for a **1-turn independent second opinion, red-team audit, or architecture review** — without burning Claude quota on multi-turn tool loops.
 
 ---
 
 ## Why This Plugin Exists
 
-When you switch to Claude or spawn a Claude subagent inside a workspace, it often burns multiple turns reading files, grepping, and calling tools — quickly consuming Claude quota even when your main agent (e.g., Gemini) already has the full context.
+In Antigravity, Claude quotas are tight and drained primarily by **multi-turn tool loops** and **workspace rule prefix taxes**:
 
-**Ask Claude (One-Shot)** solves this with a **physical 1-turn hard cap** enforced by Antigravity hooks:
+| Workflow | Turns | Workspace Rules Injected? | Typical Input Overhead | Risk of Hitting 429 |
+| :--- | :---: | :---: | :--- | :---: |
+| Switching main chat / subagent to Claude | 4–15+ turns | Yes (every turn) | High (file reads + tool outputs × N turns) | High |
+| **Ask Claude (One-Shot)** | **Hard-capped at 1** | **No** (`projectId` omitted) | **Lean** (distilled brief only, `<= 24k chars` guard) | **Minimal** |
 
 ```text
 Main Agent (Gemini)                  Ask Claude Plugin                     Claude (Sonnet / Opus)
 ───────────────────                  ─────────────────                     ──────────────────────
 1. Reads files & logs   ──►  2. Writes neutral XML brief       ──►  3. Single-turn text reply
-                                Launches isolated conversation         (No workspace rules injected)
-                                (hooks.json guards this ID)            (All tools HARD-DENIED)
-                                                                       (2nd turn HARD-TERMINATED)
+   (1M context / cheap)         Checks --max-chars budget              (No workspace rules injected)
+                                Launches detached conversation         (All tools HARD-DENIED)
+                                (hooks.json guards this ID)            (2nd turn HARD-TERMINATED)
 4. Synthesizes verdict  ◄──  5. Extracts reply & archives conv ◄──
 ```
 
 ### Key Features
 
-- **Physical 1-Turn Circuit Breaker**: `hooks.json` + `scripts/guard-hook.mjs` hard-denies all `PreToolUse` calls and hard-terminates any 2nd `PreInvocation` — scoped strictly to conversations launched by this plugin (zero impact on your normal chats).
-- **Lean Input Tokens**: Creates a workspace-detached conversation (omitting `projectId`) so heavy workspace `AGENTS.md` / rules are not billed into Claude's input tokens.
-- **5 Specialized Consultation Modes (`--role`)**: `consult`, `review`, `redteam`, `design`, and `debug` — cleanly separated from model/reasoning tiers (`--model`).
-- **Debiased Second Opinion (Neutral Brief Protocol)**: Uses XML boundaries (`<objective_context>`, `<question>`, optional `<main_agent_draft>`) plus built-in anti-anchoring, permission-to-approve, and anti-hallucination directives to prevent sycophancy and forced nitpicking.
-- **Zero Dependencies & Cross-Platform**: Pure Node.js (`>= 18`), works on Windows (PowerShell), macOS, and Linux.
+- **Physical 1-Turn Circuit Breaker**: `hooks.json` + `scripts/guard-hook.mjs` hard-denies all `PreToolUse` calls and hard-terminates any 2nd `PreInvocation` — strictly scoped to conversations launched by this plugin (normal conversations pass through untouched).
+- **Input Budget Guard (`--max-chars`)**: Defaults to `24,000` chars (~6k–8k tokens) so the main agent cannot accidentally dump massive raw logs into Claude (bypass explicitly with `--force`).
+- **Lean Progressive Disclosure**: `rules/AGENTS.md` is kept ultra-compact (~90 tokens) so it adds negligible prefix tax when you are not consulting Claude; full instructions live in `SKILL.md` and load only on demand.
+- **5 Specialized Consultation Modes (`--role`)**: `consult`, `review`, `redteam`, `design`, and `debug` — orthogonal to model/reasoning tiers (`--model`).
+- **Debiased Second Opinion (`Neutral Brief Protocol`)**: Enforces XML isolation (`<objective_context>`, `<question>`, optional `<main_agent_draft>`) plus anti-anchoring, permission-to-approve (no forced nitpicking), and anti-hallucination directives.
+- **Actionable Error Diagnostics & `--dry-run`**: Distinguishes `QUOTA_EXCEEDED`, `MODEL_UNAVAILABLE`, and `TIMEOUT` cleanly, and provides `--dry-run` for zero-cost installation checks.
+- **Zero Dependencies & Cross-Platform**: Pure Node.js (`>= 18`), tested on Windows, macOS, and Linux via GitHub Actions.
 
 ---
 
 ## Installation
 
-Clone this repository directly into Antigravity's plugins directory:
+Clone directly into Antigravity's plugins directory (works in PowerShell, bash, and zsh):
 
-**macOS / Linux / PowerShell (cross-platform):**
 ```bash
 git clone https://github.com/MidiAug/agy-ask-claude.git "$HOME/.gemini/config/plugins/ask-claude"
 ```
 
-Antigravity auto-discovers plugins in `~/.gemini/config/plugins/` — no manual edits to `config.json` are required, and it takes effect on your next turn.
+Verify your setup with **0 API calls**:
+
+```bash
+node "$HOME/.gemini/config/plugins/ask-claude/scripts/ask-claude.mjs" --dry-run --prompt "test"
+```
+
+Antigravity auto-discovers plugins in `~/.gemini/config/plugins/` — no manual edits to `config.json` are needed, and it activates on your next turn.
 
 ### Prerequisites
-- **Antigravity** (Desktop or CLI) with Claude (Sonnet / Opus) models available in your account
+- **Antigravity** (Desktop or CLI) with Claude (Sonnet / Opus) models available
 - **Node.js 18+** (`node` on `PATH`)
 
 ---
@@ -57,8 +70,6 @@ Just ask your main agent in any workspace conversation:
 - *"Get a second opinion from Sonnet on whether this diff has any blocking bugs."*
 - *"问一下 opus，这个实验设计有没有隐藏的混淆因子？"*
 - *"叫 claude 帮我排障一下这段报错日志。"*
-
-The main agent will gather the relevant context, write an objective brief, invoke Claude for one turn, and bring the independent verdict back into your main thread.
 
 ### 2. Direct CLI Invocation (Inside Antigravity Shell)
 ```bash
@@ -74,29 +85,42 @@ node "$HOME/.gemini/config/plugins/ask-claude/scripts/ask-claude.mjs" \
 | `--role` | `consult`, `review`, `redteam`, `design`, `debug` | `consult` | Consultation mode & output contract |
 | `--prompt` | `<text>` | — | Inline prompt (or use `--prompt-file` / stdin) |
 | `--prompt-file` | `<path>` | — | Read UTF-8 brief from file (recommended) |
+| `--max-chars` | `<number>` | `24000` | Input brief character budget guard |
+| `--force` | flag | `false` | Bypass `--max-chars` guard |
+| `--dry-run` | flag | `false` | Validate setup & estimate tokens with 0 API calls |
 | `--timeout` | `<seconds>` | `240` | Max wait time before returning |
 | `--cleanup` | `archive`, `delete`, `keep` | `archive` | Post-run conversation cleanup |
 | `--json` | flag | `false` | Emit structured JSON output |
 
-### Model ID Compatibility
-Default aliases map to `claude-sonnet-5-5-*` and `claude-opus-5-5-*`. If your Antigravity version uses different model IDs, you can either pass `--model <exact-model-id>` directly or set environment overrides:
-- `ASK_CLAUDE_SONNET_PREFIX` (default: `claude-sonnet-5-5`)
-- `ASK_CLAUDE_OPUS_PREFIX` (default: `claude-opus-5-5`)
+### Environment Overrides
+- `ASK_CLAUDE_SONNET_PREFIX` — Override Sonnet alias prefix (default: `claude-sonnet-5-5`)
+- `ASK_CLAUDE_OPUS_PREFIX` — Override Opus alias prefix (default: `claude-opus-5-5`)
+- `ANTIGRAVITY_BRAIN_DIR` — Override default `~/.gemini/antigravity/brain` transcript directory
+
+### Note on Hook Overhead
+`hooks.json` attaches `guard-hook.mjs` to `PreInvocation` and `PreToolUse` (`matcher: "*"`). For normal conversations without the one-shot marker, the script exits immediately with pass-through (`allow` / `{}`) and adds only a tiny local Node.js startup latency (tens of ms) per tool call. Orphan temp flags older than 1 hour are pruned automatically.
 
 ---
 
 ## 中文简介
 
-这是一个面向 **Antigravity** 的「单轮、零工具」Claude 专家咨询插件：
-- **省额度硬熔断**：通过 `hooks.json` 在底层强制禁止 Claude 调用工具并熔断第 2 轮推理，仅作用于本插件发起的临时对话，完全不影响日常会话。
-- **5 种模式 × 多档算力**：支持常规咨询（`consult`）、代码/方案评审（`review`）、红队审计（`redteam`）、架构设计（`design`）和排障清单（`debug`），自由搭配 Sonnet / Opus 的 `low/medium/high/max` 档位。
-- **去偏置简报协议**：强制主 Agent 用 XML 分离客观事实与主观草案，并内置反锚定、允许给出“基本可行”（拒绝硬凑挑刺）与缺信息直说原则。
+这是一个面向 **Antigravity** 的「单轮、零工具」Claude 专家咨询插件，解决 AGY 下 Claude 额度极紧、容易被多轮工具循环打穿 429 的痛点：
+- **Gemini 干粗活 + Claude 关键一击**：主 Agent 负责读全仓、查日志并蒸馏成中立简报；Claude 只跑 1 轮纯文本深度思考，且不注入工作区重规则。
+- **双重防爆额度**：`hooks.json` 底层物理拦截所有工具调用并熔断第 2 轮推理；同时内置 `--max-chars 24000` 输入预算护栏防止主 Agent 误塞超大日志。
+- **5 种模式 × 去偏置简报**：支持 `consult` / `review` / `redteam` / `design` / `debug`，用 XML 隔离事实与草案，内置反锚定与“允许直接给基本可行（禁止硬凑挑刺）”指令。
+- **零成本验装**：支持 `--dry-run` 0 消耗检查环境，内置 429 额度耗尽 / 模型不可用 / 超时的清晰诊断提示。
 
 ---
 
+## Development & Testing
+
+```bash
+node --test tests/ask-claude.test.mjs
+```
+
 ## Uninstall
 
-Disable or uninstall **Ask Claude (One-Shot)** from Antigravity's **Customizations** page, or remove the directory `~/.gemini/config/plugins/ask-claude`.
+Disable or uninstall **Ask Claude (One-Shot)** from Antigravity's **Customizations** page, or remove `~/.gemini/config/plugins/ask-claude`.
 
 ## License
 

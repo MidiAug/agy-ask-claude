@@ -5,6 +5,7 @@ import path from "node:path";
 
 const MARKER = "[ASK_CLAUDE_ONESHOT_MODE]";
 const STATE_DIR = path.join(os.tmpdir(), "agy-ask-claude-guard");
+const ORPHAN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function getCliEvent() {
   const idx = process.argv.indexOf("--event");
@@ -39,6 +40,23 @@ function getMarkerFile(conversationId) {
   return path.join(STATE_DIR, `${safeId}.flag`);
 }
 
+function pruneOrphanFlags() {
+  try {
+    if (!fs.existsSync(STATE_DIR)) return;
+    const now = Date.now();
+    for (const entry of fs.readdirSync(STATE_DIR)) {
+      if (!entry.endsWith(".flag")) continue;
+      const fullPath = path.join(STATE_DIR, entry);
+      try {
+        const st = fs.statSync(fullPath);
+        if (now - st.mtimeMs > ORPHAN_TTL_MS) {
+          fs.rmSync(fullPath, { force: true });
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
 function isTaggedSession(payload) {
   const userInput = typeof payload.lastUserInput === "string" ? payload.lastUserInput : "";
   const hasMarker = userInput.includes(MARKER);
@@ -49,6 +67,7 @@ function isTaggedSession(payload) {
       try {
         fs.mkdirSync(STATE_DIR, { recursive: true });
         fs.writeFileSync(getMarkerFile(convId), "1", "utf8");
+        pruneOrphanFlags();
       } catch {}
     }
     return true;
